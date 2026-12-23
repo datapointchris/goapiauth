@@ -111,11 +111,20 @@ type Identity struct {
 	// Service is set for a service client's token, which carries Scopes and no
 	// Subject. LimitServices keeps it to the routes Scopes list.
 	Service bool
-	Scopes  []string
+
+	// Scopes is the token's scp claim. A service's token must name at least one.
+	// A person's holds what the login asked for and the provider granted, and is
+	// empty where its scp is not a list of strings. A session carries none.
+	Scopes []string
 
 	// Groups is the person's groups: a token's groups claim, or the groups a
 	// gobrowserlogin session holds. RequireGroup reads it.
 	Groups []string
+}
+
+// HasScope says whether the token named scope in its scp claim.
+func (i Identity) HasScope(scope string) bool {
+	return slices.Contains(i.Scopes, scope)
 }
 
 // Verifier checks token signatures against the issuer's published keys and
@@ -204,8 +213,8 @@ type accessTokenClaims struct {
 	Expiry   int64    `json:"exp"`
 	Groups   []string `json:"groups"`
 
-	// Scopes is decoded only for a service client, so a person's token whose
-	// scp has some other shape is not refused for it.
+	// Scopes is decoded apart, so a person's token whose scp has some other
+	// shape is not refused for it.
 	Scopes json.RawMessage `json:"scp"`
 }
 
@@ -241,7 +250,10 @@ func (v *Verifier) Verify(ctx context.Context, raw string) (Identity, error) {
 		if claims.Subject == "" {
 			return Identity{}, fmt.Errorf("%w: no subject", ErrUnauthorized)
 		}
-		return Identity{Subject: claims.Subject, Username: claims.Username, ClientID: claims.ClientID, Groups: claims.Groups}, nil
+		return Identity{
+			Subject: claims.Subject, Username: claims.Username, ClientID: claims.ClientID,
+			Scopes: personScopes(claims.Scopes), Groups: claims.Groups,
+		}, nil
 	case v.config.ServicePrefix != "" && strings.HasPrefix(claims.ClientID, v.config.ServicePrefix):
 		scopes, err := serviceScopes(claims.Scopes)
 		if err != nil {
@@ -251,6 +263,16 @@ func (v *Verifier) Verify(ctx context.Context, raw string) (Identity, error) {
 	default:
 		return Identity{}, fmt.Errorf("%w: client %q is not one this API accepts", ErrUnauthorized, claims.ClientID)
 	}
+}
+
+// personScopes is a person's scp where it is a list of strings, and nil where it
+// is missing or any other shape, which no check refuses.
+func personScopes(raw json.RawMessage) []string {
+	var scopes []string
+	if json.Unmarshal(raw, &scopes) != nil {
+		return nil
+	}
+	return scopes
 }
 
 // serviceScopes is scp as a service client's token must carry it: a list of at

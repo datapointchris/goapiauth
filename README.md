@@ -82,6 +82,9 @@ prefix `clientid` could not have built.
 
 A token from a `PersonPrefix` client is a person's and must carry `sub`. One
 from a `ServicePrefix` client is a service's and must carry a non-empty `scp`.
+A person's `scp` reaches `Identity.Scopes` too, so an API can open more to a
+login that asked for a scope, through `Identity.HasScope`. A person's `scp` in
+another shape than a list of strings leaves `Scopes` empty, and refuses nothing.
 A missing `sub` cannot decide which a token is. Some providers leave it off a
 client-credentials token, but RFC 9068 requires one, and a release that added
 it would make a service look like a person. An empty `ServicePrefix` refuses

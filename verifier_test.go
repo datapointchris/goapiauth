@@ -23,9 +23,18 @@ func TestVerifyAcceptsOnlyThisAPIsClients(t *testing.T) {
 
 	person, err := verifier.Verify(t.Context(), provider.Sign(t, "at+jwt", map[string]any{
 		"client_id": "acme-cli-desk", "sub": "0258be50", "preferred_username": "chris", "groups": []string{"admin"},
+		"scp": []string{"openid", "acme.private.read"},
 	}))
-	if err != nil || person.Service || person.Subject != "0258be50" || person.Username != "chris" || !slices.Equal(person.Groups, []string{"admin"}) {
-		t.Errorf("a person's token = %+v, %v; want 0258be50, named chris, in admin, not a service", person, err)
+	if err != nil || person.Service || person.Subject != "0258be50" || person.Username != "chris" || !slices.Equal(person.Groups, []string{"admin"}) ||
+		!person.HasScope("acme.private.read") || person.HasScope("acme.report") {
+		t.Errorf("a person's token = %+v, %v; want 0258be50, named chris, in admin, holding acme.private.read, not a service", person, err)
+	}
+	// A provider that writes scp as one string still logs a person in, with no scope.
+	spaced, err := verifier.Verify(t.Context(), provider.Sign(t, "at+jwt", map[string]any{
+		"client_id": "acme-cli-desk", "sub": "0258be50", "scp": "openid acme.private.read",
+	}))
+	if err != nil || spaced.Scopes != nil {
+		t.Errorf("a person's token with scp as a string = %+v, %v; want verified with no scopes", spaced, err)
 	}
 	svc, err := verifier.Verify(t.Context(), provider.Sign(t, "at+jwt", service))
 	if err != nil || !svc.Service || !slices.Equal(svc.Scopes, []string{"acme.report"}) {
