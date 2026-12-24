@@ -49,11 +49,18 @@ func TestRequireAdmitsATokenOrASessionAndNeverPairsThem(t *testing.T) {
 	provider := authtest.NewProvider(t)
 	verifier := provider.Verifier(t, "acme-cli-", "")
 
-	t.Run("a session passes with its subject, groups and the web client id", func(t *testing.T) {
-		s := &sessions{identity: gobrowserlogin.Identity{Subject: "chris", Groups: []string{"admin"}}}
-		handler := tokenorsession.Require(verifier, s, "acme-web", slog.Default())(goapiauth.RequireGroup("admin", whoami))
+	t.Run("a session passes with its subject, groups, scopes and the web client id", func(t *testing.T) {
+		s := &sessions{identity: gobrowserlogin.Identity{Subject: "chris", Groups: []string{"admin"}, Scopes: []string{"acme.reports.read"}}}
+		scoped := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if identity, _ := goapiauth.IdentityFrom(r.Context()); !identity.HasScope("acme.reports.read") {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			whoami(w, r)
+		})
+		handler := tokenorsession.Require(verifier, s, "acme-web", slog.Default())(goapiauth.RequireGroup("admin", scoped))
 		if rec := serve(t, handler, http.MethodGet, "/api", ""); rec.Code != 200 || rec.Body.String() != "chris acme-web true" {
-			t.Errorf("answered %d %q, want chris on acme-web's session through the admin group", rec.Code, rec.Body)
+			t.Errorf("answered %d %q, want chris on acme-web's session through the admin group and its scope", rec.Code, rec.Body)
 		}
 	})
 

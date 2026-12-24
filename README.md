@@ -135,8 +135,9 @@ A 401 carries the RFC 6750 `WWW-Authenticate: Bearer` challenge.
 A request carrying a bearer token is judged on the token alone, and the
 session is never consulted. Falling through would let a caller pair a junk
 token with a stolen cookie. A request with no bearer token is judged on its
-session. Its Identity carries the session's subject and groups, and sets
-`Session`. `Require` also stamps its web client id on that Identity as
+session. Its Identity carries the session's subject and groups, and the
+scopes that the session's login was granted, and sets `Session`. So
+`Identity.HasScope` reads a session as it reads a person's token. `Require` also stamps its web client id on that Identity as
 `ClientID`. An audit trail then names the browser login's client, just as it
 names a token's client.
 

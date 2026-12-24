@@ -120,7 +120,9 @@ type Identity struct {
 
 	// Scopes is the token's scp claim. A service's token must name at least one.
 	// A person's holds what the login asked for and the provider granted, and is
-	// empty where its scp is not a list of strings. A session carries none.
+	// empty where its scp is not a list of strings. A session holds the scopes
+	// the token response granted at its login, and none where that response
+	// listed none.
 	Scopes []string
 
 	// Groups is the person's groups: a token's groups claim, or the groups a
@@ -128,7 +130,8 @@ type Identity struct {
 	Groups []string
 }
 
-// HasScope says whether the token named scope in its scp claim.
+// HasScope says whether Scopes holds scope: a token's scp claim, or what a
+// session's login was granted.
 func (i Identity) HasScope(scope string) bool {
 	return slices.Contains(i.Scopes, scope)
 }

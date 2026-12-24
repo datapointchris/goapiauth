@@ -28,8 +28,9 @@ type Sessions interface {
 
 // Require passes a request to next when it carries a bearer token verifier
 // accepts, or a session sessions authenticates, and puts the caller's
-// goapiauth.Identity on its context. A session's Identity carries its Subject
-// and Groups, webClientID as its ClientID, and Session set. webClientID names
+// goapiauth.Identity on its context. A session's Identity carries its Subject,
+// Groups and the Scopes its login was granted, webClientID as its ClientID, and
+// Session set. webClientID names
 // the browser login's own client at the provider. A request for one of the
 // public paths, or for
 // goapiauth.ProtectedResourcePath, passes with neither: the browser login's
@@ -68,7 +69,7 @@ func Require(verifier goapiauth.TokenVerifier, sessions Sessions, webClientID st
 			default:
 				caller := goapiauth.Identity{
 					Subject: identity.Subject, Username: identity.Username, Groups: identity.Groups,
-					ClientID: webClientID, Session: true,
+					Scopes: identity.Scopes, ClientID: webClientID, Session: true,
 				}
 				next.ServeHTTP(w, r.WithContext(goapiauth.WithIdentity(r.Context(), caller)))
 			}
