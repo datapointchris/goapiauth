@@ -1,7 +1,7 @@
 github.com/coreos/go-oidc/v3 v3.21.0 h1:wZo4Q9Pum8dYEj0eMUPrqR+kvuGkeUplbLpNCkBqoWM=
 github.com/coreos/go-oidc/v3 v3.21.0/go.mod h1:DYCf24+ncYi+XkIH97GY1+dqoRlbaSI26KVTCI9SrY4=
-github.com/datapointchris/gobrowserlogin v0.1.1 h1:SSlr8fPqYsScxEMZHnF8leXnVfa03dt1r7Pi1QSZzi0=
-github.com/datapointchris/gobrowserlogin v0.1.1/go.mod h1:wfN8b/nONCpCdrZH2S15bNNK6YSqtVjpxgeQanY5Yw8=
+github.com/datapointchris/gobrowserlogin v0.3.1-0.20261224150250-2d730485a96c h1:2+Zati0j2q3FzHG69wIZyH3pD9QAo3S68/NsMt2BSpE=
+github.com/datapointchris/gobrowserlogin v0.3.1-0.20261224150250-2d730485a96c/go.mod h1:i1XC9ZJqUFtZ0cHDK9IHfNzwi7bGZVk84tDnGpRUXyc=
 github.com/go-jose/go-jose/v4 v4.1.6 h1:sNRkftxFJxwsILiQukqp5z83QBSmntVwmgRY7AqBDO4=
 github.com/go-jose/go-jose/v4 v4.1.6/go.mod h1:x4oUasVrzR7071A4TnHLGSPpNOm2a21K9Kf04k1rs08=
 golang.org/x/oauth2 v0.37.0 h1:JUlcxA8oAtauLfiH8FX2/FkAWHAdi0QtGCGc+hofE98=
