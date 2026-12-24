@@ -46,12 +46,16 @@ handler := goapiauth.RequireBearer(verifier, logger, "/health")(
  goapiauth.LimitServices(mux, routes, logger))
 ```
 
-An API that also serves a browser front end, which logs in through
-gobrowserlogin:
+Some APIs also serve a browser front end. Its browsers log in through
+gobrowserlogin, here as the client `acme-web`. A session reaches only the
+routes in `sessionRoutes`:
 
 ```go
-handler := tokenorsession.Require(verifier, sessions, logger,
- "/health", "/api/auth/login", "/api/auth/callback")(mux)
+sessionRoutes := []string{"GET /api/v1/reports"}
+handler := tokenorsession.Require(verifier, sessions, "acme-web", logger,
+ "/health", "/api/auth/login", "/api/auth/callback")(
+ goapiauth.LimitSessions(mux, sessionRoutes, logger)(
+  goapiauth.LimitServices(mux, routes, logger)))
 ```
 
 A handler reads who called with `goapiauth.IdentityFrom(r.Context())`.
@@ -66,6 +70,7 @@ A handler reads who called with `goapiauth.IdentityFrom(r.Context())`.
 | Does it carry a token or a browser session? | `tokenorsession.Require` |
 | Who called? | `IdentityFrom` |
 | May this service reach this route? | `LimitServices` |
+| May this browser session reach this route? | `LimitSessions` |
 | Is this caller in a group? | `RequireGroup` |
 | Where does a CLI learn which provider to log in through? | `ProtectedResourceMetadata` |
 | What client id does a product's CLI or service register? | `clientid.PersonPrefix`, `clientid.ServicePrefix` |
@@ -118,6 +123,7 @@ token failed. The codes are exported as the `Code` constants:
 | 401 | `invalid_token` | a token the Verifier refused |
 | 503 | `identity_provider_unavailable` | the provider cannot be read, and no held key verifies the token |
 | 403 | `outside_service_scope` | a service outside its scopes |
+| 403 | `outside_session_reach` | a session outside the routes `LimitSessions` lists |
 | 403 | `outside_group` | a caller outside the group `RequireGroup` names |
 | 403 | `missing_csrf_header` | a session cookie without gobrowserlogin's CSRF header |
 | 503 | `session_store_unavailable` | a session that cannot be read |
@@ -129,7 +135,14 @@ A 401 carries the RFC 6750 `WWW-Authenticate: Bearer` challenge.
 A request carrying a bearer token is judged on the token alone, and the
 session is never consulted. Falling through would let a caller pair a junk
 token with a stolen cookie. A request with no bearer token is judged on its
-session, and its Identity carries the session's subject and groups.
+session. Its Identity carries the session's subject and groups, and sets
+`Session`. `Require` also stamps its web client id on that Identity as
+`ClientID`. An audit trail then names the browser login's client, just as it
+names a token's client.
+
+`LimitSessions` refuses a session any route outside its list. It hands every
+token on to the next handler. `LimitServices` hands what it admits straight to
+the mux, so it goes inside `LimitSessions`.
 
 ## What it deliberately does not do
 

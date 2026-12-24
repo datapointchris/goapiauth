@@ -29,7 +29,9 @@ type Sessions interface {
 // Require passes a request to next when it carries a bearer token verifier
 // accepts, or a session sessions authenticates, and puts the caller's
 // goapiauth.Identity on its context. A session's Identity carries its Subject
-// and Groups. A request for one of the public paths, or for
+// and Groups, webClientID as its ClientID, and Session set. webClientID names
+// the browser login's own client at the provider. A request for one of the
+// public paths, or for
 // goapiauth.ProtectedResourcePath, passes with neither: the browser login's
 // routes are reached before a session exists.
 //
@@ -37,7 +39,7 @@ type Sessions interface {
 // every refusal carries one of goapiauth's codes. A request with no credential
 // at all is a 401, a session cookie without the CSRF header is a 403, and a
 // session store that cannot be read is a 503.
-func Require(verifier goapiauth.TokenVerifier, sessions Sessions, log *slog.Logger, public ...string) func(http.Handler) http.Handler {
+func Require(verifier goapiauth.TokenVerifier, sessions Sessions, webClientID string, log *slog.Logger, public ...string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		bearer := goapiauth.RequireBearer(verifier, log)(next)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -64,7 +66,10 @@ func Require(verifier goapiauth.TokenVerifier, sessions Sessions, log *slog.Logg
 				log.ErrorContext(r.Context(), "session store unavailable", "err", err, "path", r.URL.Path)
 				refusal.Write(w, http.StatusServiceUnavailable, goapiauth.CodeSessionStoreUnavailable, "the session store is unavailable")
 			default:
-				caller := goapiauth.Identity{Subject: identity.Subject, Username: identity.Username, Groups: identity.Groups}
+				caller := goapiauth.Identity{
+					Subject: identity.Subject, Username: identity.Username, Groups: identity.Groups,
+					ClientID: webClientID, Session: true,
+				}
 				next.ServeHTTP(w, r.WithContext(goapiauth.WithIdentity(r.Context(), caller)))
 			}
 		})

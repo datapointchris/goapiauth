@@ -105,12 +105,18 @@ type Identity struct {
 	// one a gobrowserlogin session holds. Empty where neither carries it.
 	Username string
 
-	// ClientID is the client the token was issued to. A session carries none.
+	// ClientID is the token's client_id. On a session it is the webClientID
+	// passed to tokenorsession.Require, the browser login's own client.
 	ClientID string
 
 	// Service is set for a service client's token, which carries Scopes and no
 	// Subject. LimitServices keeps it to the routes Scopes list.
 	Service bool
+
+	// Session is set where tokenorsession.Require admitted the caller on a
+	// gobrowserlogin session rather than a token. LimitSessions keeps a session
+	// to the routes it lists.
+	Session bool
 
 	// Scopes is the token's scp claim. A service's token must name at least one.
 	// A person's holds what the login asked for and the provider granted, and is

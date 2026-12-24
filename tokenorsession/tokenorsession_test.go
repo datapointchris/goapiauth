@@ -2,9 +2,11 @@ package tokenorsession_test
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/datapointchris/gobrowserlogin"
@@ -29,12 +31,12 @@ func (s *sessions) Authenticate(*http.Request) (gobrowserlogin.Identity, error) 
 
 var whoami = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 	identity, _ := goapiauth.IdentityFrom(r.Context())
-	_, _ = w.Write([]byte(identity.Subject))
+	_, _ = fmt.Fprintf(w, "%s %s %t", identity.Subject, identity.ClientID, identity.Session)
 })
 
-func serve(t *testing.T, handler http.Handler, path, authorization string) *httptest.ResponseRecorder {
+func serve(t *testing.T, handler http.Handler, method, path, authorization string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, http.NoBody)
+	req := httptest.NewRequestWithContext(t.Context(), method, path, http.NoBody)
 	if authorization != "" {
 		req.Header.Set("Authorization", authorization)
 	}
@@ -47,25 +49,25 @@ func TestRequireAdmitsATokenOrASessionAndNeverPairsThem(t *testing.T) {
 	provider := authtest.NewProvider(t)
 	verifier := provider.Verifier(t, "acme-cli-", "")
 
-	t.Run("a session passes with its subject and groups", func(t *testing.T) {
+	t.Run("a session passes with its subject, groups and the web client id", func(t *testing.T) {
 		s := &sessions{identity: gobrowserlogin.Identity{Subject: "chris", Groups: []string{"admin"}}}
-		handler := tokenorsession.Require(verifier, s, slog.Default())(goapiauth.RequireGroup("admin", whoami))
-		if rec := serve(t, handler, "/api", ""); rec.Code != 200 || rec.Body.String() != "chris" {
-			t.Errorf("answered %d %q, want chris through the admin group", rec.Code, rec.Body)
+		handler := tokenorsession.Require(verifier, s, "acme-web", slog.Default())(goapiauth.RequireGroup("admin", whoami))
+		if rec := serve(t, handler, http.MethodGet, "/api", ""); rec.Code != 200 || rec.Body.String() != "chris acme-web true" {
+			t.Errorf("answered %d %q, want chris on acme-web's session through the admin group", rec.Code, rec.Body)
 		}
 	})
 
-	t.Run("a token passes without asking the session", func(t *testing.T) {
+	t.Run("a token passes as its own client without asking the session", func(t *testing.T) {
 		s := &sessions{err: gobrowserlogin.ErrNoSession}
-		rec := serve(t, tokenorsession.Require(verifier, s, slog.Default())(whoami), "/api", "Bearer "+provider.Person(t, "acme-cli-desk", "chris"))
-		if rec.Code != 200 || rec.Body.String() != "chris" || s.asked != 0 {
-			t.Errorf("answered %d %q and asked the session %d times, want chris and none", rec.Code, rec.Body, s.asked)
+		rec := serve(t, tokenorsession.Require(verifier, s, "acme-web", slog.Default())(whoami), http.MethodGet, "/api", "Bearer "+provider.Person(t, "acme-cli-desk", "chris"))
+		if rec.Code != 200 || rec.Body.String() != "chris acme-cli-desk false" || s.asked != 0 {
+			t.Errorf("answered %d %q and asked the session %d times, want chris on acme-cli-desk's token and none", rec.Code, rec.Body, s.asked)
 		}
 	})
 
 	t.Run("a rejected token never falls through to a session", func(t *testing.T) {
 		s := &sessions{identity: gobrowserlogin.Identity{Subject: "chris"}}
-		rec := serve(t, tokenorsession.Require(verifier, s, slog.Default())(whoami), "/api", "Bearer not.a.token")
+		rec := serve(t, tokenorsession.Require(verifier, s, "acme-web", slog.Default())(whoami), http.MethodGet, "/api", "Bearer not.a.token")
 		if rec.Code != 401 || s.asked != 0 {
 			t.Errorf("answered %d and asked the session %d times, want 401 and none", rec.Code, s.asked)
 		}
@@ -80,7 +82,7 @@ func TestRequireAdmitsATokenOrASessionAndNeverPairsThem(t *testing.T) {
 		"a session store down": {errors.New("connection refused"), 503},
 	} {
 		t.Run(name, func(t *testing.T) {
-			rec := serve(t, tokenorsession.Require(verifier, &sessions{err: tc.err}, slog.Default())(whoami), "/api", "")
+			rec := serve(t, tokenorsession.Require(verifier, &sessions{err: tc.err}, "acme-web", slog.Default())(whoami), http.MethodGet, "/api", "")
 			if rec.Code != tc.status {
 				t.Errorf("answered %d, want %d", rec.Code, tc.status)
 			}
@@ -89,9 +91,45 @@ func TestRequireAdmitsATokenOrASessionAndNeverPairsThem(t *testing.T) {
 
 	t.Run("the login is reached before a session exists", func(t *testing.T) {
 		s := &sessions{err: gobrowserlogin.ErrNoSession}
-		rec := serve(t, tokenorsession.Require(verifier, s, slog.Default(), "/api/auth/login")(whoami), "/api/auth/login", "")
+		rec := serve(t, tokenorsession.Require(verifier, s, "acme-web", slog.Default(), "/api/auth/login")(whoami), http.MethodGet, "/api/auth/login", "")
 		if rec.Code != 200 || s.asked != 0 {
 			t.Errorf("answered %d and asked the session %d times, want 200 and none", rec.Code, s.asked)
 		}
 	})
+}
+
+func TestLimitSessionsKeepsASessionToItsRoutesAndHandsEveryTokenOn(t *testing.T) {
+	provider := authtest.NewProvider(t)
+	mux := http.NewServeMux()
+	mux.Handle("GET /reports", whoami)
+	mux.Handle("POST /reports", whoami)
+	limited := goapiauth.LimitSessions(mux, []string{"GET /reports"}, slog.Default())(
+		goapiauth.LimitServices(mux, map[string][]string{"acme.read": {"GET /reports"}}, slog.Default()))
+	s := &sessions{identity: gobrowserlogin.Identity{Subject: "chris"}}
+	handler := tokenorsession.Require(provider.Verifier(t, "acme-cli-", "acme-svc-"), s, "acme-web", slog.Default())(limited)
+	person := "Bearer " + provider.Person(t, "acme-cli-desk", "chris")
+	reader := "Bearer " + provider.Sign(t, "at+jwt", map[string]any{"client_id": "acme-svc-reader", "scp": []string{"acme.read"}})
+
+	for _, tc := range []struct {
+		name, method, authorization string
+		status                      int
+		body                        []string
+	}{
+		{"a session inside its routes", http.MethodGet, "", 200, []string{"chris acme-web true"}},
+		{"a session outside its routes", http.MethodPost, "", 403, []string{`"outside_session_reach"`, "sessions reach only GET /reports"}},
+		{"a person's token outside the session routes", http.MethodPost, person, 200, []string{"chris acme-cli-desk false"}},
+		{"a service token reaches its scope check", http.MethodPost, reader, 403, []string{`"outside_service_scope"`}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := serve(t, handler, tc.method, "/reports", tc.authorization)
+			if rec.Code != tc.status {
+				t.Errorf("answered %d %s, want %d", rec.Code, rec.Body, tc.status)
+			}
+			for _, want := range tc.body {
+				if !strings.Contains(rec.Body.String(), want) {
+					t.Errorf("answered %s, want it to carry %s", rec.Body, want)
+				}
+			}
+		})
+	}
 }

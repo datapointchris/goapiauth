@@ -33,7 +33,8 @@
 //
 // The tokenorsession package admits a bearer token or a gobrowserlogin
 // session, for an API that serves its own browser front end. It alone imports
-// gobrowserlogin.
+// gobrowserlogin. It sets Identity.Session on a session's Identity, and
+// LimitSessions keeps such a caller to the routes the front end calls.
 //
 // ProtectedResourceMetadata serves the RFC 9728 document a CLI reads to learn
 // which provider to log in through. Both middlewares pass

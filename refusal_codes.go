@@ -18,6 +18,10 @@ const (
 	// none of its scopes lists.
 	CodeOutsideServiceScope = "outside_service_scope"
 
+	// CodeOutsideSessionReach is a 403 for a session reaching a route outside
+	// the patterns LimitSessions lists.
+	CodeOutsideSessionReach = "outside_session_reach"
+
 	// CodeOutsideGroup is a 403 for a caller outside the group RequireGroup
 	// names.
 	CodeOutsideGroup = "outside_group"

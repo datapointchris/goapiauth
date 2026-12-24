@@ -17,7 +17,7 @@ automatically right.
 | `verifier.go` | `Config`, `Identity`, `Verifier`, and the held key set |
 | `connecting.go` | `Connecting`: a verifier that starts before the provider answers |
 | `bearer.go` | `RequireBearer`, `RequireGroup`, and the identity on the context |
-| `services.go` | `LimitServices`: a service kept to the routes its scopes list |
+| `route_limits.go` | `LimitServices` and `LimitSessions`: a service or a browser session kept to the routes listed for it |
 | `protected_resource.go` | The RFC 9728 metadata a CLI logs in from |
 | `refusal_codes.go` | The `code` every refusal carries, which clients branch on |
 | `clientid/` | The client id prefixes, imported by the CLI login library too, so it imports nothing |
@@ -37,6 +37,11 @@ automatically right.
   `TestVerifyAcceptsOnlyThisAPIsClients` fails without the guard.
 - **A bearer credential never falls through to a session.**
   `TestRequireAdmitsATokenOrASessionAndNeverPairsThem` fails if it does.
+- **`LimitSessions` hands every request on a token to `next`, never to the
+  mux.** `LimitServices` sits inside it, so a service token handed to the mux
+  would skip its scope check.
+  `TestLimitSessionsKeepsASessionToItsRoutesAndHandsEveryTokenOn` fails if it
+  does.
 - **The client id decides person or service, never the presence of `sub`.**
 - **Each dependency earns its place.** This is the credential path.
   - `github.com/go-jose/go-jose` parses and verifies the signed token.
