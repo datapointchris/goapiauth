@@ -191,27 +191,38 @@ func NewVerifier(ctx context.Context, config Config) (*Verifier, error) {
 }
 
 func readDiscovery(ctx context.Context, issuer string) (discoveryDocument, error) {
+	url := strings.TrimRight(issuer, "/") + "/.well-known/openid-configuration"
+	var doc discoveryDocument
+	if err := readProviderJSON(ctx, identifiedClient(), url, &doc); err != nil {
+		return discoveryDocument{}, err
+	}
+	return doc, nil
+}
+
+// readProviderJSON GETs url from the provider on client and decodes the JSON
+// it answers into into, giving up at providerTimeout or when ctx ends. A
+// provider that cannot be reached, answers anything but 200, or answers a body
+// that is not that JSON is ErrProviderUnavailable, with the reason wrapped.
+func readProviderJSON(ctx context.Context, client *http.Client, url string, into any) error {
 	ctx, cancel := context.WithTimeout(ctx, providerTimeout)
 	defer cancel()
 
-	url := strings.TrimRight(issuer, "/") + "/.well-known/openid-configuration"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
 	if err != nil {
-		return discoveryDocument{}, fmt.Errorf("goapiauth: %w", err)
+		return fmt.Errorf("goapiauth: %w", err)
 	}
-	resp, err := identifiedClient().Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
-		return discoveryDocument{}, fmt.Errorf("%w: reach %s: %w", ErrProviderUnavailable, url, err)
+		return fmt.Errorf("%w: reach %s: %w", ErrProviderUnavailable, url, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return discoveryDocument{}, fmt.Errorf("%w: %s answered %s", ErrProviderUnavailable, url, resp.Status)
+		return fmt.Errorf("%w: %s answered %s", ErrProviderUnavailable, url, resp.Status)
 	}
-	var doc discoveryDocument
-	if err := json.NewDecoder(resp.Body).Decode(&doc); err != nil {
-		return discoveryDocument{}, fmt.Errorf("%w: decode %s: %w", ErrProviderUnavailable, url, err)
+	if err := json.NewDecoder(resp.Body).Decode(into); err != nil {
+		return fmt.Errorf("%w: decode %s: %w", ErrProviderUnavailable, url, err)
 	}
-	return doc, nil
+	return nil
 }
 
 type accessTokenClaims struct {
@@ -405,24 +416,9 @@ func (s *keySet) reread(ctx context.Context, now time.Time) ([]jose.JSONWebKey, 
 // fetch reads the keys the provider publishes and holds them, giving up at
 // providerTimeout or when ctx ends. now is when the keys count as read.
 func (s *keySet) fetch(ctx context.Context, now time.Time) ([]jose.JSONWebKey, error) {
-	ctx, cancel := context.WithTimeout(ctx, providerTimeout)
-	defer cancel()
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.uri, http.NoBody)
-	if err != nil {
-		return nil, fmt.Errorf("goapiauth: %w", err)
-	}
-	resp, err := s.client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("%w: reach %s: %w", ErrProviderUnavailable, s.uri, err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%w: %s answered %s", ErrProviderUnavailable, s.uri, resp.Status)
-	}
 	var published jose.JSONWebKeySet
-	if err := json.NewDecoder(resp.Body).Decode(&published); err != nil {
-		return nil, fmt.Errorf("%w: decode %s: %w", ErrProviderUnavailable, s.uri, err)
+	if err := readProviderJSON(ctx, s.client, s.uri, &published); err != nil {
+		return nil, err
 	}
 	var signing []jose.JSONWebKey
 	for _, key := range published.Keys {
