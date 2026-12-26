@@ -1,6 +1,7 @@
 package tokenorsession_test
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -117,25 +118,35 @@ func TestLimitSessionsKeepsASessionToItsRoutesAndHandsEveryTokenOn(t *testing.T)
 	person := "Bearer " + provider.Person(t, "acme-cli-desk", "chris")
 	reader := "Bearer " + provider.Sign(t, "at+jwt", map[string]any{"client_id": "acme-svc-reader", "scp": []string{"acme.read"}})
 
+	// A 200 carries whoami's identity, and a 403 carries a refusal's code and
+	// the pattern its message names as reachable.
 	for _, tc := range []struct {
 		name, method, authorization string
 		status                      int
-		body                        []string
+		identity, code, reachable   string
 	}{
-		{"a session inside its routes", http.MethodGet, "", 200, []string{"chris acme-web true"}},
-		{"a session outside its routes", http.MethodPost, "", 403, []string{`"outside_session_reach"`, "sessions reach only GET /reports"}},
-		{"a person's token outside the session routes", http.MethodPost, person, 200, []string{"chris acme-cli-desk false"}},
-		{"a service token reaches its scope check", http.MethodPost, reader, 403, []string{`"outside_service_scope"`}},
+		{"a session inside its routes", http.MethodGet, "", 200, "chris acme-web true", "", ""},
+		{"a session outside its routes", http.MethodPost, "", 403, "", goapiauth.CodeOutsideSessionReach, "GET /reports"},
+		{"a person's token outside the session routes", http.MethodPost, person, 200, "chris acme-cli-desk false", "", ""},
+		{"a service token reaches its scope check", http.MethodPost, reader, 403, "", goapiauth.CodeOutsideServiceScope, "GET /reports"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := serve(t, handler, tc.method, "/reports", tc.authorization)
 			if rec.Code != tc.status {
-				t.Errorf("answered %d %s, want %d", rec.Code, rec.Body, tc.status)
+				t.Fatalf("answered %d %s, want %d", rec.Code, rec.Body, tc.status)
 			}
-			for _, want := range tc.body {
-				if !strings.Contains(rec.Body.String(), want) {
-					t.Errorf("answered %s, want it to carry %s", rec.Body, want)
+			if tc.status == 200 {
+				if got := rec.Body.String(); got != tc.identity {
+					t.Errorf("answered %q, want %q", got, tc.identity)
 				}
+				return
+			}
+			var refusal struct{ Code, Message string }
+			if err := json.NewDecoder(rec.Body).Decode(&refusal); err != nil {
+				t.Fatalf("a %d body is not a refusal: %v", rec.Code, err)
+			}
+			if refusal.Code != tc.code || !strings.Contains(refusal.Message, tc.reachable) {
+				t.Errorf("refused with %+v, want code %q naming %s", refusal, tc.code, tc.reachable)
 			}
 		})
 	}

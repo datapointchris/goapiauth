@@ -23,9 +23,9 @@ type refusalBody struct {
 
 // call serves one request through handler and returns the response and its
 // decoded refusal, which is empty for a success.
-func call(t *testing.T, handler http.Handler, path, authorization string) (*http.Response, refusalBody) {
+func call(t *testing.T, handler http.Handler, method, path, authorization string) (*http.Response, refusalBody) {
 	t.Helper()
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, http.NoBody)
+	req := httptest.NewRequestWithContext(t.Context(), method, path, http.NoBody)
 	if authorization != "" {
 		req.Header.Set("Authorization", authorization)
 	}
@@ -96,7 +96,7 @@ func TestRequireBearerAnswersEachTokenWithWhatFixesIt(t *testing.T) {
 		"the metadata with no token":  {verified, goapiauth.ProtectedResourcePath, "", 200, "", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			resp, body := call(t, tc.handler, tc.path, tc.header)
+			resp, body := call(t, tc.handler, http.MethodGet, tc.path, tc.header)
 			if resp.StatusCode != tc.status || body.Code != tc.code {
 				t.Errorf("answered %d %q, want %d %q", resp.StatusCode, body.Code, tc.status, tc.code)
 			}
@@ -117,17 +117,14 @@ func TestLimitServicesKeepsAServiceToItsScopes(t *testing.T) {
 		goapiauth.LimitServices(mux, routes, slog.Default()))
 	reader := "Bearer " + provider.Sign(t, "at+jwt", map[string]any{"client_id": "acme-svc-reader", "scp": []string{"acme.read"}})
 
-	if resp, _ := call(t, handler, "/reports", reader); resp.StatusCode != 200 {
+	if resp, _ := call(t, handler, http.MethodGet, "/reports", reader); resp.StatusCode != 200 {
 		t.Errorf("a service reading inside its scope answered %d", resp.StatusCode)
 	}
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/reports", http.NoBody)
-	req.Header.Set("Authorization", reader)
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-	if rec.Code != 403 || !strings.Contains(rec.Body.String(), `"outside_service_scope"`) || !strings.Contains(rec.Body.String(), "GET /reports") {
-		t.Errorf("a service writing outside its scope answered %d %s, want a 403 naming what it may reach", rec.Code, rec.Body)
+	resp, body := call(t, handler, http.MethodPost, "/reports", reader)
+	if resp.StatusCode != 403 || body.Code != goapiauth.CodeOutsideServiceScope || !strings.Contains(body.Message, "GET /reports") {
+		t.Errorf("a service writing outside its scope answered %d %+v, want a 403 %q naming GET /reports", resp.StatusCode, body, goapiauth.CodeOutsideServiceScope)
 	}
-	if resp, _ := call(t, handler, "/reports", "Bearer "+provider.Person(t, "acme-cli-desk", "chris")); resp.StatusCode != 200 {
+	if resp, _ := call(t, handler, http.MethodGet, "/reports", "Bearer "+provider.Person(t, "acme-cli-desk", "chris")); resp.StatusCode != 200 {
 		t.Errorf("a person answered %d, want every route", resp.StatusCode)
 	}
 }
@@ -138,10 +135,10 @@ func TestRequireGroupAdmitsOnlyItsMembers(t *testing.T) {
 	token := func(groups ...string) string {
 		return "Bearer " + provider.Sign(t, "at+jwt", map[string]any{"client_id": "acme-cli-desk", "sub": "chris", "groups": groups})
 	}
-	if resp, _ := call(t, handler, "/admin", token("admin", "users")); resp.StatusCode != 200 {
+	if resp, _ := call(t, handler, http.MethodGet, "/admin", token("admin", "users")); resp.StatusCode != 200 {
 		t.Errorf("a member answered %d", resp.StatusCode)
 	}
-	if resp, _ := call(t, handler, "/admin", token("users")); resp.StatusCode != 403 {
+	if resp, _ := call(t, handler, http.MethodGet, "/admin", token("users")); resp.StatusCode != 403 {
 		t.Errorf("a non-member answered %d, want 403", resp.StatusCode)
 	}
 }
