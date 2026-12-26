@@ -48,9 +48,7 @@ func RequireBearer(verifier TokenVerifier, log *slog.Logger, public ...string) f
 			case err == nil:
 				next.ServeHTTP(w, r.WithContext(WithIdentity(ctx, identity)))
 			case ctx.Err() != nil:
-				log.InfoContext(ctx, "request ended before its token was verified", "err", err, "path", r.URL.Path)
-				refusal.Write(w, http.StatusServiceUnavailable, CodeIdentityProviderUnavailable,
-					"the request ended before its token was verified")
+				refusal.Ended(w, log, r, err, CodeIdentityProviderUnavailable, "token was verified")
 			case errors.Is(err, ErrProviderUnavailable):
 				log.ErrorContext(ctx, "identity provider unavailable", "err", err, "path", r.URL.Path)
 				refusal.Write(w, http.StatusServiceUnavailable, CodeIdentityProviderUnavailable,

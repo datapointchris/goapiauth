@@ -60,9 +60,7 @@ func Require(verifier goapiauth.TokenVerifier, sessions Sessions, webClientID st
 				refusal.Write(w, http.StatusForbidden, goapiauth.CodeMissingCSRFHeader,
 					"a request carrying the session cookie must send the "+gobrowserlogin.CSRFHeader+" header")
 			case r.Context().Err() != nil:
-				log.InfoContext(r.Context(), "request ended before its session was read", "err", err, "path", r.URL.Path)
-				refusal.Write(w, http.StatusServiceUnavailable, goapiauth.CodeSessionStoreUnavailable,
-					"the request ended before its session was read")
+				refusal.Ended(w, log, r, err, goapiauth.CodeSessionStoreUnavailable, "session was read")
 			case err != nil:
 				log.ErrorContext(r.Context(), "session store unavailable", "err", err, "path", r.URL.Path)
 				refusal.Write(w, http.StatusServiceUnavailable, goapiauth.CodeSessionStoreUnavailable, "the session store is unavailable")
