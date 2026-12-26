@@ -97,18 +97,18 @@ every service token.
 
 ## The keys outlive an outage
 
-The keys are read at startup and held. Held keys past an age the package doc
-gives are read again, which bounds how long a key the provider stopped
-publishing still verifies. A token they verify is answered without waiting on
-that read. When the read fails they go on verifying, because a provider that
-cannot be read has not rotated them out. An API that dropped its keys at a
-fixed age would refuse every token a few minutes into an outage, and every
-caller would see the API down with it.
+The keys are read at startup and held. Held keys older than `keySetLifespan`,
+a constant in `verifier.go`, are read again, which bounds how long a key the
+provider stopped publishing still verifies. A token they verify is answered
+without waiting on that read. When the read fails they go on verifying,
+because a provider that cannot be read has not rotated them out. An API that
+dropped its keys at a fixed age would refuse every token a few minutes into an
+outage, and every caller would see the API down with it.
 
 A token no held key verifies makes the Verifier read the keys again, which
-covers a key the provider has just rotated in. Those reads are spaced by a
-minimum gap, so anyone able to reach the API cannot turn a stream of forged
-tokens into a stream of reads. Inside the gap after a failed read, such a
+covers a key the provider has just rotated in. Those reads are at least
+`keyRereadGap` apart, a constant beside it in `verifier.go`. So anyone able to
+reach the API cannot turn a stream of forged tokens into a stream of reads. Inside the gap after a failed read, such a
 token is refused as the outage it met, never as a bad token.
 
 ## Refusals — one body, and a code to branch on
