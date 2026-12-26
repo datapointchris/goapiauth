@@ -141,7 +141,7 @@ func TestLimitSessionsKeepsASessionToItsRoutesAndHandsEveryTokenOn(t *testing.T)
 				}
 				return
 			}
-			var refusal struct{ Code, Message string }
+			var refusal goapiauth.Refusal
 			if err := json.NewDecoder(rec.Body).Decode(&refusal); err != nil {
 				t.Fatalf("a %d body is not a refusal: %v", rec.Code, err)
 			}

@@ -26,8 +26,8 @@
 //
 // RequireBearer admits a request carrying a token the Verifier accepts, and
 // puts the caller's Identity on the request's context, where IdentityFrom
-// reads it. A refusal answers {"error": status text, "message": reason,
-// "code": one of the Code constants}, and a client branches on the code.
+// reads it. A refusal answers with a Refusal body carrying one of the Code
+// constants, and a client branches on the code.
 // LimitServices keeps a service client to the routes its scopes list, and
 // RequireGroup keeps a route to the members of one group.
 //

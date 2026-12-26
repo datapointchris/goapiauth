@@ -8,12 +8,23 @@ import (
 	"net/http"
 )
 
-// Write answers status with {"error": its status text, "message": message,
-// "code": code}.
+// Refusal is the JSON body of every request goapiauth turns away.
+type Refusal struct {
+	// Error is the HTTP status text, such as "Unauthorized".
+	Error string `json:"error"`
+	// Message says what is wrong with the request, never which check a token
+	// failed.
+	Message string `json:"message"`
+	// Code is one of goapiauth's Code constants, for a client to branch on.
+	Code string `json:"code"`
+}
+
+// Write answers status with a Refusal carrying its status text, message and
+// code.
 func Write(w http.ResponseWriter, status int, code, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]string{"error": http.StatusText(status), "message": message, "code": code})
+	_ = json.NewEncoder(w).Encode(Refusal{Error: http.StatusText(status), Message: message, Code: code})
 }
 
 // Unauthorized answers 401 with the RFC 6750 Bearer challenge, naming

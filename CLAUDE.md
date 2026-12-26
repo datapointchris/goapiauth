@@ -19,6 +19,7 @@ automatically right.
 | `bearer.go` | `RequireBearer`, `RequireGroup`, and the identity on the context |
 | `route_limits.go` | `LimitServices` and `LimitSessions`: a service or a browser session kept to the routes listed for it |
 | `protected_resource.go` | The RFC 9728 metadata a CLI logs in from |
+| `refusal.go` | `Refusal`, the exported name of the one refusal body |
 | `refusal_codes.go` | The `code` every refusal carries, which clients branch on |
 | `clientid/` | The client id prefixes, imported by the CLI login library too, so it imports nothing |
 | `internal/refusal/` | The one refusal body and the 401 challenge |

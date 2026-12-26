@@ -113,9 +113,11 @@ token is refused as the outage it met, never as a bad token.
 
 ## Refusals — one body, and a code to branch on
 
-Every refusal answers `{"error": <status text>, "message": <reason>, "code":
-<code>}`. The reason names what is wrong with the request, never which check a
-token failed. The codes are exported as the `Code` constants:
+Every refusal answers with the JSON body that the exported `Refusal` type
+declares: the status text, a reason, and a code. Decode it, or reflect it into
+your API's own schema, rather than restating its fields. The reason names what
+is wrong with the request, never which check a token failed. The codes are
+exported as the `Code` constants:
 
 | Status | `code` | When |
 | --- | --- | --- |

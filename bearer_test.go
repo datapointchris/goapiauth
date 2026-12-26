@@ -14,16 +14,9 @@ import (
 	"github.com/datapointchris/goapiauth/authtest"
 )
 
-// refusalBody is the body every refusal answers with.
-type refusalBody struct {
-	Error   string `json:"error"`
-	Message string `json:"message"`
-	Code    string `json:"code"`
-}
-
 // call serves one request through handler and returns the response and its
 // decoded refusal, which is empty for a success.
-func call(t *testing.T, handler http.Handler, method, path, authorization string) (*http.Response, refusalBody) {
+func call(t *testing.T, handler http.Handler, method, path, authorization string) (*http.Response, goapiauth.Refusal) {
 	t.Helper()
 	req := httptest.NewRequestWithContext(t.Context(), method, path, http.NoBody)
 	if authorization != "" {
@@ -31,7 +24,7 @@ func call(t *testing.T, handler http.Handler, method, path, authorization string
 	}
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
-	var body refusalBody
+	var body goapiauth.Refusal
 	if rec.Code >= 400 {
 		if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
 			t.Fatalf("%s answered %d with a body that is not a refusal: %v", path, rec.Code, err)
