@@ -38,8 +38,11 @@ type Sessions interface {
 //
 // A bearer request is answered as goapiauth.RequireBearer answers it, and
 // every refusal carries one of goapiauth's codes. A request with no credential
-// at all is a 401, a session cookie without the CSRF header is a 403, and a
-// session store that cannot be read is a 503.
+// at all is a 401, and a session cookie without the CSRF header is a 403. A
+// login that has not reached the identity provider yet, as
+// gobrowserlogin.ErrNotReady says, is a 503 with
+// goapiauth.CodeIdentityProviderUnavailable. A session store that cannot be
+// read is a 503 with goapiauth.CodeSessionStoreUnavailable.
 func Require(verifier goapiauth.TokenVerifier, sessions Sessions, webClientID string, log *slog.Logger, public ...string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		bearer := goapiauth.RequireBearer(verifier, log)(next)
@@ -61,6 +64,12 @@ func Require(verifier goapiauth.TokenVerifier, sessions Sessions, webClientID st
 					"a request carrying the session cookie must send the "+gobrowserlogin.CSRFHeader+" header")
 			case r.Context().Err() != nil:
 				refusal.Ended(w, log, r, err, goapiauth.CodeSessionStoreUnavailable, "session was read")
+			case errors.Is(err, gobrowserlogin.ErrNotReady):
+				// The login is still connecting, so no store was read. err wraps
+				// the reason its last attempt failed.
+				log.WarnContext(r.Context(), "browser login not ready", "err", err, "path", r.URL.Path)
+				refusal.Write(w, http.StatusServiceUnavailable, goapiauth.CodeIdentityProviderUnavailable,
+					"the identity provider is unavailable, so no session can be checked")
 			case err != nil:
 				log.ErrorContext(r.Context(), "session store unavailable", "err", err, "path", r.URL.Path)
 				refusal.Write(w, http.StatusServiceUnavailable, goapiauth.CodeSessionStoreUnavailable, "the session store is unavailable")

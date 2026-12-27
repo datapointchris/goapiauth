@@ -1,6 +1,7 @@
 package tokenorsession_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -28,6 +29,18 @@ type sessions struct {
 func (s *sessions) Authenticate(*http.Request) (gobrowserlogin.Identity, error) {
 	s.asked++
 	return s.identity, s.err
+}
+
+// levels records the highest level logged through it, above the level it
+// starts at.
+type levels struct{ highest slog.Level }
+
+func (l *levels) Enabled(context.Context, slog.Level) bool { return true }
+func (l *levels) WithAttrs([]slog.Attr) slog.Handler       { return l }
+func (l *levels) WithGroup(string) slog.Handler            { return l }
+func (l *levels) Handle(_ context.Context, r slog.Record) error {
+	l.highest = max(l.highest, r.Level)
+	return nil
 }
 
 var whoami = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -81,18 +94,29 @@ func TestRequireAdmitsATokenOrASessionAndNeverPairsThem(t *testing.T) {
 		}
 	})
 
+	// A login still connecting answers as gobrowserlogin.Connecting does, with
+	// ErrNotReady wrapping why its last attempt failed.
+	notReady := fmt.Errorf("%w: %w", gobrowserlogin.ErrNotReady, errors.New("reach the provider: connection refused"))
 	for name, tc := range map[string]struct {
 		err    error
 		status int
+		code   string
+		level  slog.Level
 	}{
-		"no session":           {gobrowserlogin.ErrNoSession, 401},
-		"no CSRF header":       {gobrowserlogin.ErrNoCSRFHeader, 403},
-		"a session store down": {errors.New("connection refused"), 503},
+		"no session":           {gobrowserlogin.ErrNoSession, 401, goapiauth.CodeMissingToken, slog.LevelDebug},
+		"no CSRF header":       {gobrowserlogin.ErrNoCSRFHeader, 403, goapiauth.CodeMissingCSRFHeader, slog.LevelDebug},
+		"a login not ready":    {notReady, 503, goapiauth.CodeIdentityProviderUnavailable, slog.LevelWarn},
+		"a session store down": {errors.New("connection refused"), 503, goapiauth.CodeSessionStoreUnavailable, slog.LevelError},
 	} {
 		t.Run(name, func(t *testing.T) {
-			rec := serve(t, tokenorsession.Require(verifier, &sessions{err: tc.err}, "acme-web", slog.Default())(whoami), http.MethodGet, "/api", "")
-			if rec.Code != tc.status {
-				t.Errorf("answered %d, want %d", rec.Code, tc.status)
+			logged := &levels{highest: slog.LevelDebug}
+			rec := serve(t, tokenorsession.Require(verifier, &sessions{err: tc.err}, "acme-web", slog.New(logged))(whoami), http.MethodGet, "/api", "")
+			var refusal goapiauth.Refusal
+			if err := json.NewDecoder(rec.Body).Decode(&refusal); err != nil {
+				t.Fatalf("a %d body is not a refusal: %v", rec.Code, err)
+			}
+			if rec.Code != tc.status || refusal.Code != tc.code || logged.highest != tc.level {
+				t.Errorf("answered %d %q and logged up to %v, want %d %q and %v", rec.Code, refusal.Code, logged.highest, tc.status, tc.code, tc.level)
 			}
 		})
 	}

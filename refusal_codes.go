@@ -12,6 +12,8 @@ const (
 
 	// CodeIdentityProviderUnavailable is a 503 for a token that could not be
 	// checked, because the provider cannot be read and no held key verifies it.
+	// tokenorsession also answers it for a session presented before the
+	// browser login has reached the provider.
 	CodeIdentityProviderUnavailable = "identity_provider_unavailable"
 
 	// CodeOutsideServiceScope is a 403 for a service client reaching a route

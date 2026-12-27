@@ -123,7 +123,7 @@ exported as the `Code` constants:
 | --- | --- | --- |
 | 401 | `missing_token` | no credential |
 | 401 | `invalid_token` | a token the Verifier refused |
-| 503 | `identity_provider_unavailable` | the provider cannot be read, and no held key verifies the token |
+| 503 | `identity_provider_unavailable` | the provider cannot be read, and no held key verifies the token; or a session presented before the browser login has reached the provider |
 | 403 | `outside_service_scope` | a service outside its scopes |
 | 403 | `outside_session_reach` | a session outside the routes `LimitSessions` lists |
 | 403 | `outside_group` | a caller outside the group `RequireGroup` names |
