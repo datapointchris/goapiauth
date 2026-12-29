@@ -22,6 +22,11 @@ type Connecting struct {
 	failure  atomic.Pointer[error]
 }
 
+// identityProviderRead is the msg of every line Run logs. Its outcome field
+// is read, unavailable or misconfigured, so one query on the msg finds every
+// attempt.
+const identityProviderRead = "goapiauth.identity_provider_read"
+
 // NewConnecting is a Connecting for config, which it checks as NewVerifier
 // does. Run starts it.
 func NewConnecting(config Config) (*Connecting, error) {
@@ -42,18 +47,17 @@ func (c *Connecting) Run(ctx context.Context, log *slog.Logger) {
 		switch {
 		case err == nil:
 			c.verifier.Store(verifier)
-			log.InfoContext(ctx, "identity provider read", "issuer", c.config.Issuer)
+			log.InfoContext(ctx, identityProviderRead, "outcome", "read", "issuer", c.config.Issuer)
 			return
 		case ctx.Err() != nil:
 			return
 		}
 		c.failure.Store(&err)
-		switch {
-		case errors.Is(err, ErrProviderUnavailable):
-			log.WarnContext(ctx, "identity provider not read", "issuer", c.config.Issuer, "err", err, "retry_in", wait.String())
-		default:
-			log.ErrorContext(ctx, "identity provider misconfigured", "issuer", c.config.Issuer, "err", err, "retry_in", wait.String())
+		level, outcome := slog.LevelError, "misconfigured"
+		if errors.Is(err, ErrProviderUnavailable) {
+			level, outcome = slog.LevelWarn, "unavailable"
 		}
+		log.Log(ctx, level, identityProviderRead, "outcome", outcome, "issuer", c.config.Issuer, "err", err, "retry_in", wait.String())
 		select {
 		case <-ctx.Done():
 			return

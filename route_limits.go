@@ -34,7 +34,7 @@ func LimitServices(mux *http.ServeMux, routes map[string][]string, log *slog.Log
 			}
 			patterns = append(patterns, routes[scope]...)
 		}
-		log.WarnContext(r.Context(), "service client outside its scopes", "client_id", identity.ClientID, "scopes", identity.Scopes, "pattern", pattern, "path", r.URL.Path)
+		log.WarnContext(r.Context(), "goapiauth.service_route_refused", "client_id", identity.ClientID, "scopes", identity.Scopes, "pattern", pattern, "path", r.URL.Path)
 		refusal.Write(w, http.StatusForbidden, CodeOutsideServiceScope,
 			fmt.Sprintf("client %s may not reach %s %s: %s", identity.ClientID, r.Method, r.URL.Path, reachable("its scopes", patterns)))
 	})
@@ -62,7 +62,7 @@ func LimitSessions(mux *http.ServeMux, patterns []string, log *slog.Logger) func
 				next.ServeHTTP(w, r)
 				return
 			}
-			log.WarnContext(r.Context(), "session outside its routes", "subject", identity.Subject, "client_id", identity.ClientID, "pattern", pattern, "path", r.URL.Path)
+			log.WarnContext(r.Context(), "goapiauth.session_route_refused", "subject", identity.Subject, "client_id", identity.ClientID, "pattern", pattern, "path", r.URL.Path)
 			refusal.Write(w, http.StatusForbidden, CodeOutsideSessionReach,
 				fmt.Sprintf("a session may not reach %s %s: %s", r.Method, r.URL.Path, listed))
 		})

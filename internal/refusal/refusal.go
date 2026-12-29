@@ -39,11 +39,12 @@ func Unauthorized(w http.ResponseWriter, bearerError, code, message string) {
 }
 
 // Ended answers a request whose context ended before its credential was
-// checked: an Info line naming err and the path, and a 503 carrying code.
-// Both the line and the message say the request ended before its what. The
-// caller left or its deadline passed, so nothing failed that an operator must
-// look at. A caller still waiting is told to try again.
-func Ended(w http.ResponseWriter, log *slog.Logger, r *http.Request, err error, code, what string) {
-	log.InfoContext(r.Context(), "request ended before its "+what, "err", err, "path", r.URL.Path)
+// checked: an Info line under the caller's event, with outcome request_ended,
+// err and the path, and a 503 carrying code. The message says the request
+// ended before its what. The caller left or its deadline passed, so nothing
+// failed that an operator must look at. A caller still waiting is told to try
+// again.
+func Ended(w http.ResponseWriter, log *slog.Logger, r *http.Request, err error, event, code, what string) {
+	log.InfoContext(r.Context(), event, "outcome", "request_ended", "err", err, "path", r.URL.Path)
 	Write(w, http.StatusServiceUnavailable, code, "the request ended before its "+what)
 }

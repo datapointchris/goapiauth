@@ -20,6 +20,11 @@ import (
 	"github.com/datapointchris/goapiauth/internal/refusal"
 )
 
+// sessionRefused is the msg of every line Require logs for a session it turns
+// away. Its outcome field says which refusal it was, so one query on the msg
+// finds them all.
+const sessionRefused = "goapiauth.session_refused"
+
 // Sessions is what Require authenticates a browser with, as
 // *gobrowserlogin.Sessions does.
 type Sessions interface {
@@ -63,15 +68,15 @@ func Require(verifier goapiauth.TokenVerifier, sessions Sessions, webClientID st
 				refusal.Write(w, http.StatusForbidden, goapiauth.CodeMissingCSRFHeader,
 					"a request carrying the session cookie must send the "+gobrowserlogin.CSRFHeader+" header")
 			case r.Context().Err() != nil:
-				refusal.Ended(w, log, r, err, goapiauth.CodeSessionStoreUnavailable, "session was read")
+				refusal.Ended(w, log, r, err, sessionRefused, goapiauth.CodeSessionStoreUnavailable, "session was read")
 			case errors.Is(err, gobrowserlogin.ErrNotReady):
 				// The login is still connecting, so no store was read. err wraps
 				// the reason its last attempt failed.
-				log.WarnContext(r.Context(), "browser login not ready", "err", err, "path", r.URL.Path)
+				log.WarnContext(r.Context(), sessionRefused, "outcome", "login_not_ready", "err", err, "path", r.URL.Path)
 				refusal.Write(w, http.StatusServiceUnavailable, goapiauth.CodeIdentityProviderUnavailable,
 					"the identity provider is unavailable, so no session can be checked")
 			case err != nil:
-				log.ErrorContext(r.Context(), "session store unavailable", "err", err, "path", r.URL.Path)
+				log.ErrorContext(r.Context(), sessionRefused, "outcome", "store_unavailable", "err", err, "path", r.URL.Path)
 				refusal.Write(w, http.StatusServiceUnavailable, goapiauth.CodeSessionStoreUnavailable, "the session store is unavailable")
 			default:
 				caller := goapiauth.Identity{

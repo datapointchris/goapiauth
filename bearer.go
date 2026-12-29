@@ -20,6 +20,10 @@ type TokenVerifier interface {
 
 type contextKey struct{}
 
+// bearerTokenRefused is the msg of every line RequireBearer logs. Its outcome
+// field says which refusal it was, so one query on the msg finds them all.
+const bearerTokenRefused = "goapiauth.bearer_token_refused"
+
 // RequireBearer passes a request to next only when it carries a bearer token
 // verifier accepts, and puts the token's Identity on its context. A request
 // for one of the public paths, or for ProtectedResourcePath, passes with
@@ -48,13 +52,13 @@ func RequireBearer(verifier TokenVerifier, log *slog.Logger, public ...string) f
 			case err == nil:
 				next.ServeHTTP(w, r.WithContext(WithIdentity(ctx, identity)))
 			case ctx.Err() != nil:
-				refusal.Ended(w, log, r, err, CodeIdentityProviderUnavailable, "token was verified")
+				refusal.Ended(w, log, r, err, bearerTokenRefused, CodeIdentityProviderUnavailable, "token was verified")
 			case errors.Is(err, ErrProviderUnavailable):
-				log.ErrorContext(ctx, "identity provider unavailable", "err", err, "path", r.URL.Path)
+				log.ErrorContext(ctx, bearerTokenRefused, "outcome", "provider_unavailable", "err", err, "path", r.URL.Path)
 				refusal.Write(w, http.StatusServiceUnavailable, CodeIdentityProviderUnavailable,
 					"the identity provider is unavailable, so no token can be verified")
 			default:
-				log.WarnContext(ctx, "bearer token rejected", "err", err, "path", r.URL.Path)
+				log.WarnContext(ctx, bearerTokenRefused, "outcome", "invalid_token", "err", err, "path", r.URL.Path)
 				refusal.Unauthorized(w, "invalid_token", CodeInvalidToken, "the bearer token is not valid")
 			}
 		})
