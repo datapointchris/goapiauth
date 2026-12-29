@@ -371,7 +371,7 @@ func (s *keySet) verify(ctx context.Context, signed *jose.JSONWebSignature, now 
 	case !rereadDue && failed != nil:
 		return nil, failed
 	case !rereadDue:
-		return nil, fmt.Errorf("%w: no key the provider publishes verifies the signature", ErrUnauthorized)
+		return nil, errNoKeyVerifies
 	}
 
 	keys, err := s.reread(ctx, now)
@@ -381,8 +381,12 @@ func (s *keySet) verify(ctx context.Context, signed *jose.JSONWebSignature, now 
 	if payload, ok := verifyWith(keys, signed); ok {
 		return payload, nil
 	}
-	return nil, fmt.Errorf("%w: no key the provider publishes verifies the signature", ErrUnauthorized)
+	return nil, errNoKeyVerifies
 }
+
+// errNoKeyVerifies refuses a token that no key the provider publishes
+// verifies, whether those keys were held or read for it.
+var errNoKeyVerifies = fmt.Errorf("%w: no key the provider publishes verifies the signature", ErrUnauthorized)
 
 // refresh starts a read of the keys, or joins the one running, and returns
 // where its result arrives. The read runs on a deadline of its own rather than

@@ -72,15 +72,19 @@ func (c *Connecting) Ready() error {
 	if failure := c.failure.Load(); failure != nil {
 		return *failure
 	}
-	return fmt.Errorf("%w: its discovery document and keys are not read yet", ErrProviderUnavailable)
+	return errNotReadYet
 }
+
+// errNotReadYet is a Connecting's answer before Run has read the provider
+// once, whether or not an attempt has failed.
+var errNotReadYet = fmt.Errorf("%w: its discovery document and keys are not read yet", ErrProviderUnavailable)
 
 // Verify verifies raw with the Verifier Run built, and refuses it as
 // ErrProviderUnavailable before there is one.
 func (c *Connecting) Verify(ctx context.Context, raw string) (Identity, error) {
 	verifier := c.verifier.Load()
 	if verifier == nil {
-		return Identity{}, fmt.Errorf("%w: its discovery document and keys are not read yet", ErrProviderUnavailable)
+		return Identity{}, errNotReadYet
 	}
 	return verifier.Verify(ctx, raw)
 }
