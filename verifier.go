@@ -321,7 +321,9 @@ func parseAccessToken(raw string) (*jose.JSONWebSignature, error) {
 		return nil, fmt.Errorf("%w: %w", ErrUnauthorized, err)
 	}
 	typ, _ := signed.Signatures[0].Protected.ExtraHeaders[jose.HeaderType].(string)
-	if !strings.EqualFold(typ, "at+jwt") {
+	// A media type is case-insensitive, and RFC 7515 lets a sender omit its
+	// application/. So RFC 9068 has both spellings accepted.
+	if strings.TrimPrefix(strings.ToLower(typ), "application/") != "at+jwt" {
 		return nil, fmt.Errorf("%w: token type %q is not at+jwt", ErrUnauthorized, typ)
 	}
 	return signed, nil

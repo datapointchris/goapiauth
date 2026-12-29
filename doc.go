@@ -4,8 +4,9 @@
 // A command-line client logs in with the device authorization grant, and a
 // service with the client-credentials grant. Each then sends the provider's
 // access token as a bearer token. Verifier checks it as an RFC 9068 JWT access
-// token: signed by a key the provider publishes, typed at+jwt, from
-// Config.Issuer, unexpired, and issued to one of this API's clients. The
+// token: signed by a key the provider publishes, typed at+jwt or
+// application/at+jwt, from Config.Issuer, unexpired, and issued to one of this
+// API's clients. The
 // audience claim is not checked, because some providers leave it empty on a
 // device grant's token. The client id's prefix is what keeps a token issued
 // for another product out. Package clientid spells those prefixes.

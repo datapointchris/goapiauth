@@ -40,6 +40,10 @@ func TestVerifyAcceptsOnlyThisAPIsClients(t *testing.T) {
 	if err != nil || !svc.Service || !slices.Equal(svc.Scopes, []string{"acme.report"}) {
 		t.Errorf("a service's token = %+v, %v; want a service holding acme.report", svc, err)
 	}
+	// RFC 9068 has a resource server accept the type's long form too.
+	if _, err := verifier.Verify(t.Context(), provider.Sign(t, "Application/AT+JWT", service)); err != nil {
+		t.Errorf("a token typed Application/AT+JWT = %v, want verified", err)
+	}
 
 	for name, token := range map[string]string{
 		"another product's CLI":   provider.Person(t, "other-cli-desk", "chris"),

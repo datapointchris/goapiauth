@@ -78,7 +78,8 @@ A handler reads who called with `goapiauth.IdentityFrom(r.Context())`.
 ## `Verify` — the client id decides whose token it is
 
 A token is refused unless it is signed with RS256 by a key the provider
-publishes, typed `at+jwt`, from `Config.Issuer` and unexpired. The type check
+publishes, typed `at+jwt` or `application/at+jwt`, from `Config.Issuer` and
+unexpired. The type check
 keeps out an ID token, which carries the same signature and issuer and is
 handed to the client. The audience claim is not checked, because some
 providers leave it empty on a device grant's token. The client id's prefix is
